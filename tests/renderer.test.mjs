@@ -8,7 +8,8 @@ const { createRendererController, normalizeRenderer, rendererLabel } = await imp
 // A WebGL addon double: records disposal and lets tests fire GPU context loss.
 function fakeAddon({ failActivate = false } = {}) {
   const addon = {
-    disposed: 0, lossHandlers: [],
+    disposed: 0, lossHandlers: [], cleared: 0,
+    clearTextureAtlas() { this.cleared++; },
     activate() { if (failActivate) throw new Error('WebGL2 not supported'); },
     dispose() { this.disposed++; },
     onContextLoss(handler) { this.lossHandlers.push(handler); return { dispose() {} }; },
@@ -78,4 +79,17 @@ test('a stale context-loss event from a replaced addon does not disable the curr
   addons[0].lossHandlers[0]();
   assert.equal(controller.state, 'webgl');
   assert.equal(addons[1].disposed, 0);
+});
+
+test('repaint re-uploads the WebGL atlas, and is a no-op for DOM rendering', () => {
+  const terminal = fakeTerminal();
+  const addons = [];
+  const controller = createRendererController(terminal, () => { const a = fakeAddon(); addons.push(a); return a; });
+  controller.repaint();
+  controller.apply('webgl');
+  controller.repaint();
+  assert.equal(addons[0].cleared, 1);
+  controller.apply('dom');
+  controller.repaint();
+  assert.equal(addons[0].cleared, 1, 'A disposed addon is never touched');
 });

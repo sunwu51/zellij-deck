@@ -16,7 +16,7 @@ export function rendererLabel(state: RendererState): string {
   return state === 'webgl' ? 'WebGL' : state === 'dom' ? 'DOM' : 'DOM (WebGL unavailable)';
 }
 
-type WebglLike = ITerminalAddon & { readonly onContextLoss: IEvent<void> };
+type WebglLike = ITerminalAddon & { readonly onContextLoss: IEvent<void>; clearTextureAtlas(): void };
 
 /**
  * Switches the renderer of an opened terminal. Unloading the WebGL addon restores xterm's DOM
@@ -39,6 +39,15 @@ export function createRendererController(
   }
   return {
     get state() { return state; },
+    /**
+     * Re-rasterizes every glyph and re-uploads the atlas to the GPU. Chrome on macOS can drop or
+     * corrupt WebGL texture contents (sleep/wake, GPU switching, occluded windows) without firing
+     * `webglcontextlost`, which leaves the grid drawing garbled glyphs until something (such as a
+     * resize) re-uploads the atlas. A no-op for the DOM renderer.
+     */
+    repaint() {
+      try { addon?.clearTextureAtlas(); } catch {}
+    },
     apply(preference: RendererPreference): RendererState {
       if (preference === 'dom') {
         if (addon || state !== 'dom') unload('dom');

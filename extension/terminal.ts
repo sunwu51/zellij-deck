@@ -80,6 +80,16 @@ const renderer = createRendererController(terminal, () => new WebglAddon(), (_st
   updateDimensions();
   if (problem) showNotice(problem);
 });
+// Re-upload the WebGL glyph atlas whenever the GPU may have discarded it behind our back: the
+// window becoming visible or focused again, and the machine waking (timers stall while asleep).
+document.addEventListener('visibilitychange', () => { if (!document.hidden) renderer.repaint(); });
+window.addEventListener('focus', () => renderer.repaint());
+let lastTick = Date.now();
+setInterval(() => {
+  const now = Date.now();
+  if (now - lastTick > 10_000) renderer.repaint();
+  lastTick = now;
+}, 2000);
 function updateDimensions() {
   element('dimensions').textContent = `${terminal.cols} × ${terminal.rows} · ${rendererLabel(renderer.state)}`;
 }
