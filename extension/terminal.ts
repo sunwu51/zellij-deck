@@ -8,6 +8,7 @@ import { keyAction, controlCharacter, shiftEnterSequence, applyKittyKeyboard } f
 import { terminalColorOptions, selectedPalette, normalizeAppearance } from './theme';
 import { copyToClipboard, osc52Text } from './clipboard';
 import { useModernWidths } from './unicode';
+import { cursorVisibleAfter, cursorStyleAfter, redundantOutput, holdFrame } from './output';
 import {
   FONT_FAMILY, DEFAULT_FONT_SIZE, DEFAULT_LINE_HEIGHT, MIN_FONT_SIZE, MAX_FONT_SIZE, MIN_LINE_HEIGHT, MAX_LINE_HEIGHT,
   migrateFontSize, lineHeightOrDefault,
@@ -316,22 +317,44 @@ async function refreshSessions(quiet = false) {
 // browser paint between them; xterm moves its hidden input box to the cursor on every paint,
 // so an open IME candidate window jumped there and back on each redraw. Hand xterm everything
 // that arrives within a few milliseconds as one write, so only the final cursor is painted.
+// In a large window the halves of one frame arrive 14-33 ms apart. Zellij hides the cursor for
+// the whole redraw, so painting the first half made the cursor vanish about ten times a second
+// and dragged the IME candidate window to the status line. Keep holding a batch that hid a
+// visible cursor until the frame shows it again (see holdFrame).
 const OUTPUT_BATCH_MS = 8;
 let batch = '';
 let batchLength = 0;
+let batchStarted = 0;
 let batchTimer: ReturnType<typeof setTimeout> | undefined;
+let cursorVisible = true;
+let visibleAtBatchStart = true;
+let cursorStyle = 0;
 function flushOutput() {
   clearTimeout(batchTimer);
   batchTimer = undefined;
   if (!batch) return;
+  if (holdFrame(visibleAtBatchStart, cursorVisible, performance.now() - batchStarted)) {
+    batchTimer = setTimeout(flushOutput, OUTPUT_BATCH_MS);
+    return;
+  }
   const data = batch, length = batchLength;
   batch = '';
   batchLength = 0;
   terminal.write(data, () => { outputPending -= length; });
 }
 function queueOutput(data: string, length: number) {
+  if (redundantOutput(data, cursorStyle)) {
+    outputPending -= length;
+    return;
+  }
+  cursorStyle = cursorStyleAfter(data, cursorStyle);
+  if (!batch) {
+    batchStarted = performance.now();
+    visibleAtBatchStart = cursorVisible;
+  }
   batch += data;
   batchLength += length;
+  cursorVisible = cursorVisibleAfter(data, cursorVisible);
   batchTimer ??= setTimeout(flushOutput, OUTPUT_BATCH_MS);
 }
 function dropQueuedOutput() {
@@ -340,6 +363,8 @@ function dropQueuedOutput() {
   outputPending -= batchLength;
   batch = '';
   batchLength = 0;
+  cursorVisible = true;
+  cursorStyle = 0;
 }
 function detach() {
   dropQueuedOutput();
