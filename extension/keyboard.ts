@@ -11,42 +11,20 @@ export function keyAction(event: Key): KeyAction {
 }
 
 /**
- * Kitty keyboard protocol flags requested by the program on the other side (Zellij pushes
- * CSI > 1 u at startup). The protocol keeps a stack: CSI > f u pushes, CSI < n u pops n,
- * CSI = f ; m u replaces (m=1), sets (m=2) or clears (m=3) bits of the top entry.
- * https://sw.kovidgoyal.net/kitty/keyboard-protocol/
+ * xterm.js sends a bare CR for Shift+Enter, so the modifier is lost and chat TUIs submit. Send
+ * ESC CR (Alt+Enter) instead, as Claude Code's /terminal-setup configures other terminals to.
+ * The kitty encoding (CSI 13 ; 2 u) is not enough inside Zellij: it forwards Shift+Enter only to
+ * programs that enabled the kitty protocol themselves and turns it into a plain CR for the rest,
+ * which is what Codex on Windows receives (it reads console key events). Alt survives Zellij and
+ * ConPTY, and both Claude Code and Codex insert a newline for it.
  */
-export function applyKittyKeyboard(stack: readonly number[], prefix: string, params: (number | number[])[]): number[] {
-  const value = (index: number, fallback: number) => {
-    const param = params[index];
-    const number = Array.isArray(param) ? param[0] : param;
-    return typeof number === 'number' && number >= 0 ? number : fallback;
-  };
-  const next = [...stack];
-  if (prefix === '>') {
-    next.push(value(0, 0));
-    if (next.length > 16) next.shift();
-  } else if (prefix === '<') {
-    next.splice(Math.max(0, next.length - Math.max(1, value(0, 1))));
-  } else if (prefix === '=') {
-    const flags = value(0, 0);
-    const top = next.length ? next.pop()! : 0;
-    const mode = value(1, 1);
-    next.push(mode === 2 ? top | flags : mode === 3 ? top & ~flags : flags);
-  }
-  return next;
-}
-
-/**
- * xterm.js does not implement the kitty keyboard protocol, so it sends a bare CR for Shift+Enter
- * and the modifier is lost. When the program has enabled the protocol (any flags; bit 1 is
- * "disambiguate"), encode Shift+Enter as kitty does: CSI 13 ; 2 u. That is what Windows Terminal,
- * kitty and Ghostty send, and what lets Claude Code inside Zellij insert a newline.
- */
-export function shiftEnterSequence(event: Key, kittyFlags: number): string | null {
-  if (!kittyFlags || event.key !== 'Enter' || !event.shiftKey) return null;
-  if (event.ctrlKey || event.altKey || event.metaKey || event.isComposing) return null;
-  return '\x1b[13;2u';
+export function newlineSequence(event: Key): string | null {
+  if (event.altKey || event.metaKey || event.isComposing) return null;
+  const shiftEnter = event.key === 'Enter' && event.shiftKey && !event.ctrlKey;
+  // A bare LF from Ctrl+J can become Ctrl+Enter through Zellij/ConPTY.
+  // Use the same Alt+Enter encoding for both newline shortcuts.
+  const ctrlJ = event.key.toLowerCase() === 'j' && event.ctrlKey && !event.shiftKey;
+  return shiftEnter || ctrlJ ? '\x1b\r' : null;
 }
 
 export function controlCharacter(key: string): string | null {

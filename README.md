@@ -158,6 +158,7 @@ Click the terminal and use **Interact** mode to send keyboard input. Watch mode 
 | Paste clipboard text | **Ctrl+V** or **Ctrl+Shift+V** (macOS: **Cmd+V**) |
 | Copy selected terminal text | **Ctrl+Shift+C** (macOS: **Cmd+C**) |
 | Interrupt a terminal process | **Ctrl+C** (unchanged; not Copy) |
+| Insert a newline in Codex / Claude Code | **Ctrl+J** or **Shift+Enter** (sent as Alt+Enter) |
 | Send a Chrome-reserved Ctrl combination | **Ctrl+.**, release, then press a letter |
 | Send Ctrl+T to Zellij | **Ctrl+.**, then **T**, or choose **Ctrl+T** and click **Send Ctrl** |
 | Cancel a pending Ctrl prefix | **Escape**, focus outside the terminal, or wait five seconds |
@@ -167,7 +168,7 @@ In the **Ctrl key** dropdown, choose **Custom…**, enter one character, then cl
 
 The prefix is scoped to the focused xterm terminal; settings fields keep normal editing behavior. It maps A–Z to standard terminal control bytes. It is not a global shortcut remapping and does not change Zellij's configuration. The toolbar returns focus to the terminal after sending a key, so subsequent Zellij mode keys can be typed normally.
 
-Chrome reserves shortcuts such as Ctrl+T, Ctrl+W, Ctrl+N, and Ctrl+Tab before an extension page can reliably handle them. `preventDefault()` and xterm handlers cannot guarantee reclaiming those shortcuts; the prefix/toolbar avoids the conflict rather than trying to override Chrome. Other Ctrl keys continue through xterm's standard handling. A native terminal remains preferable when exact desktop keyboard behavior is required.
+Chrome reserves shortcuts such as Ctrl+T, Ctrl+W, Ctrl+N, and Ctrl+Tab before an extension page can reliably handle them. `preventDefault()` and xterm handlers cannot guarantee reclaiming those shortcuts; the prefix/toolbar avoids the conflict rather than trying to override Chrome. Ctrl+J and Shift+Enter send Alt+Enter to preserve a newline shortcut through Zellij and Windows ConPTY; plain Enter stays unchanged. To send literal Ctrl+J (LF) to other terminal applications, use Ctrl+. then J, or the Custom Ctrl toolbar. Other Ctrl keys continue through xterm's standard handling. A native terminal remains preferable when exact desktop keyboard behavior is required.
 
 Paste uses Chrome's real clipboard paste event and xterm's bracketed-paste behavior, rather than sending the literal Ctrl+V byte. This supports **text only**. Clipboard images/files do not pass through the terminal text stream; applications that support image paste in a native terminal may need a separate image-transfer integration here. No background clipboard reading is performed. The extension requests `clipboardWrite` for explicit Copy actions.
 
