@@ -4,7 +4,7 @@ import { FitAddon } from '@xterm/addon-fit';
 import { WebglAddon } from '@xterm/addon-webgl';
 import { ImageAddon } from '@xterm/addon-image';
 import { createRendererController, normalizeRenderer, rendererLabel, type RendererPreference } from './renderer';
-import { keyAction, controlCharacter, shiftEnterSequence, applyKittyKeyboard } from './keyboard';
+import { keyAction, controlCharacter, newlineSequence } from './keyboard';
 import { terminalColorOptions, selectedPalette, normalizeAppearance } from './theme';
 import { copyToClipboard, osc52Text } from './clipboard';
 import { useModernWidths } from './unicode';
@@ -155,15 +155,6 @@ function sendInput(data: string) {
   socket.send(JSON.stringify({ type: 'input', data }));
 }
 terminal.onData(sendInput);
-// The Zellij client enables the kitty keyboard protocol (CSI > 1 u); track it so Shift+Enter
-// can be encoded the way Windows Terminal and kitty send it.
-let kittyKeyboard: number[] = [];
-for (const prefix of ['>', '<', '=']) {
-  terminal.parser.registerCsiHandler({ prefix, final: 'u' }, params => {
-    kittyKeyboard = applyKittyKeyboard(kittyKeyboard, prefix, params);
-    return true;
-  });
-}
 // Zellij copies with OSC 52; without a handler the "copied" message is a lie.
 terminal.parser.registerOscHandler(52, data => {
   const text = osc52Text(data);
@@ -207,11 +198,11 @@ terminal.attachCustomKeyEventHandler(event => {
     }
     return false;
   }
-  const shiftEnter = shiftEnterSequence(event, kittyKeyboard.at(-1) ?? 0);
-  if (shiftEnter !== null) {
+  const newline = newlineSequence(event);
+  if (newline !== null) {
     // Swallow the keypress/keyup too, so xterm.js never sends its own CR.
     event.preventDefault();
-    if (event.type === 'keydown') sendInput(shiftEnter);
+    if (event.type === 'keydown') sendInput(newline);
     return false;
   }
   const action = keyAction(event);
@@ -406,7 +397,6 @@ function connect(next: Target, retry = false) {
     if (socket !== ws) return ws.close();
     dropQueuedOutput();
     terminal.reset();
-    kittyKeyboard = []; // the new Zellij client enables it again
     ws.send(JSON.stringify({ type: 'open', ...next, cols: terminal.cols, rows: terminal.rows }));
   };
   ws.onmessage = event => {
